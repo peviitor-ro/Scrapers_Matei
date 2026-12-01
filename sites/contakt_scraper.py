@@ -18,32 +18,44 @@ def scraper():
     soup = GetStaticSoup("https://www.contakt.ro/cariere")
     job_list = []
 
-    for job in soup.find_all('div', class_ = 'c-jobs-list__item-wrapper'):
+    for job in soup.find_all('div', class_='c-jobs-list__item-wrapper'):
 
-        location = job.find('div', class_='c-jobs-list__location').text.split(',', 1)[1].strip()
+        title_element = job.find('div', class_='c-jobs-list__title')
+        location_element = job.find('div', class_='c-jobs-list__location')
+        apply_container = job.find('div', class_='c-jobs-list collapse')
+        apply_link = apply_container.find('a', href=True) if apply_container else None
+
+        if not title_element or not location_element or not apply_link:
+            continue
+
+        location_text = location_element.get_text(' ', strip=True)
+        if ',' in location_text:
+            location = location_text.split(',', 1)[1].strip()
+        else:
+            location = location_text.strip()
+
         if 'sector' in location.lower():
             location = 'Bucuresti'
         elif location == 'Targu Mures':
             location = 'Targu-Mures'
-        # AU CA SI "APLICA" LINK DE MAIL. INCERC SA IAU LINK-UL DE LA MAIL CU TOT CU SUBIECT
-        link = job.find('div', class_ = 'c-jobs-list collapse').find('a')['href']
 
-        email = link.split(':')[1].split('?')[0]
+        link = apply_link['href']
+        if not link.startswith('mailto:'):
+            continue
+
+        email = link.split(':', 1)[1].split('?', 1)[0]
         query_params = parse_qs(urlparse(link).query)
-        subject = query_params['subject'][0] if 'subject' in query_params else None
-        escaped_email = quote(email)
-        escaped_subject = quote(subject)
-        new_link = f'mailto:{escaped_email}?subject={escaped_subject}'
+        subject = query_params.get('subject', [None])[0] or title_element.get_text(' ', strip=True)
+        new_link = f'mailto:{quote(email)}?subject={quote(subject)}'
 
-        # get jobs items from response
         job_list.append(Item(
-            job_title = job.find('div', class_ = 'c-jobs-list__title').text.strip(),
-            job_link = new_link,
-            company = 'contakt',
-            country = 'Romania',
-            county = get_county(location),
-            city = location,
-            remote = 'on-site',
+            job_title=title_element.get_text(' ', strip=True),
+            job_link=new_link,
+            company='contakt',
+            country='Romania',
+            county=get_county(location),
+            city=location,
+            remote='on-site',
         ).to_dict())
 
     return job_list
